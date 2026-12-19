@@ -117,7 +117,13 @@ pub const STATUS: &[Item] = &[
 /// installed is the one that runs.
 pub type Cmd = &'static [&'static str];
 
-pub const TERMINAL: Cmd = &["terminator", "x-terminal-emulator", "xterm"];
+/// The fallbacks are started with dark colours, so nothing opens white.
+pub const TERMINAL: Cmd = &[
+    "st",
+    "terminator",
+    "xterm -bg '#1a1b26' -fg '#c0caf5' -cr '#c0caf5'",
+    "x-terminal-emulator",
+];
 
 /// Not settled yet: the first one installed is used, and $BROWSER wins if set.
 /// Once you have chosen, leave just that one.

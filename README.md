@@ -23,8 +23,10 @@ if it is missing, and makes `~/.xinitrc` start vwm (your previous `~/.xinitrc`
 is kept as `~/.xinitrc.before-vwm`). Then log in on a text console and run
 `startx`.
 
+To update later: `git pull && ./update.sh`, then press `[M]+Shift+R`.
+
 You need Rust 1.78 or newer (`cargo`) and an X server with `startx`. The default
-keys expect Terminator, a browser, and `rofi` or `dmenu`; the installer lists
+keys expect `st` (or another terminal), a browser, and `rofi` or `dmenu`; the installer lists
 what is missing. `make uninstall` undoes all of it.
 
 ## Keys

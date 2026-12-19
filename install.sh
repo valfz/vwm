@@ -151,7 +151,7 @@ check_tools() {
         missing="$missing\n  $label: $*"
     }
     need 'start X' startx
-    need 'terminal' terminator x-terminal-emulator xterm
+    need 'terminal' st terminator xterm x-terminal-emulator
     need 'browser' firefox firefox-esr librewolf chromium chromium-browser brave brave-browser google-chrome-stable
     need 'launcher' rofi dmenu_run
     need 'fonts' fc-match
