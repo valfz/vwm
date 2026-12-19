@@ -230,11 +230,12 @@ pub struct Pin {
     pub send: bool,
 }
 
-/// Terminals open wherever you are (so one can be split next to anything);
-/// browser windows are always sent to the browser tag.
+/// Windows open on the tag you are on, whatever they are: a browser opened on
+/// tag 3 stays on tag 3, which then shows the browser icon. Set `send: true`
+/// on a pin to force its windows onto its own tag instead.
 pub const PINS: &[Pin] = &[
     Pin { tag: 0, icon: Icon::Terminal, cmd: TERMINAL, classes: TERMINALS, send: false },
-    Pin { tag: 1, icon: Icon::Browser, cmd: BROWSER, classes: BROWSERS, send: true },
+    Pin { tag: 1, icon: Icon::Browser, cmd: BROWSER, classes: BROWSERS, send: false },
 ];
 
 /// Icons shown on the unpinned tags for the windows that live there. A window

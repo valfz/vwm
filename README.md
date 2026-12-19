@@ -66,7 +66,7 @@ them; floating windows move with `[M]`+drag and resize with `[M]`+right-drag.
 Click a tag to go to it, right-click to send the focused window there.
 
 Tag 1 belongs to the terminal and tag 2 to the browser: going to one while it
-is empty starts its program, and browser windows always open on tag 2.
+is empty starts its program. Windows always open on the tag you are on.
 
 ## Stopping vwm
 
