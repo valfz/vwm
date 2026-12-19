@@ -1,0 +1,32 @@
+[package]
+name = "vwm"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.78"
+description = "Small tiling window manager for X11: Terminator-style splits, built-in status and hint bars"
+license = "BSD-3-Clause"
+publish = false
+
+[dependencies]
+x11rb = { version = "0.14", features = ["xkb", "cursor", "resource_manager"] }
+ab_glyph = "0.2"
+libc = "0.2"
+
+# Pick a look at compile time:
+#   make install THEME=nord STYLE=flat
+#   cargo install --path . --features "nord flat"
+[features]
+# Colour theme: enable at most one. None enabled = Tokyo Night.
+tokyo-night = []
+gruvbox = []
+catppuccin = []
+nord = []
+# Bar style: enable at most one. None enabled = pills.
+pills = []
+flat = []
+minimal = []
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
