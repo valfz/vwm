@@ -111,7 +111,7 @@ impl Ui<'_> {
     // ---- key caps ---------------------------------------------------------
 
     fn cap_height(&self) -> f32 {
-        (config::FONT_SIZE * 1.4 * self.scale).round()
+        (config::FONT_SIZE * 1.2 * self.scale).round()
     }
 
     /// What a key token is drawn as: icons, or the text itself.
