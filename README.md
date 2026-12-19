@@ -50,8 +50,8 @@ what is missing. `make uninstall` undoes all of it.
 | `[M]+Shift+Space` | float / tile |
 | `[M]+Space` | switch between splits and master/stack |
 | `[M]+R` | rotate a split (side by side / stacked) |
-| `[M]+1`…`9` | go to a tag |
-| `[M]+Shift+1`…`9` | send the window to a tag |
+| `[M]+1`…`9`, `0` | go to a tag |
+| `[M]+Shift+1`…`9`, `0` | send the window to a tag |
 | `[M]+Shift+T` | open a terminal on a new tag |
 | `[M]+,` / `[M]+.` | previous / next tag |
 | `[M]+Esc` | lock the screen |

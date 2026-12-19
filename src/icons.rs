@@ -293,6 +293,27 @@ fn shapes(icon: Icon, level: f32) -> Vec<(G, Op)> {
     }
 }
 
+/// The classic arrow pointer, tip at the top-left corner of a 24-unit grid.
+const POINTER: [Pt; 7] = [(1.5, 1.5), (1.5, 18.5), (5.8, 14.6), (8.9, 21.2), (11.9, 19.8), (8.9, 13.4), (14.6, 13.4)];
+
+/// A `size`x`size` arrow pointer as two bitmaps, row by row: the pixels of the
+/// arrow itself, and those of the arrow plus the outline around it.
+pub fn pointer(size: u32) -> (Vec<bool>, Vec<bool>) {
+    let scale = size as f32 / 24.0;
+    let shape = G::Poly(&POINTER);
+    let mut body = Vec::with_capacity((size * size) as usize);
+    let mut outline = Vec::with_capacity((size * size) as usize);
+    for y in 0..size {
+        for x in 0..size {
+            let d = shape.dist((x as f32 + 0.5) / scale, (y as f32 + 0.5) / scale);
+            body.push(d <= 0.0);
+            // The rim is one screen pixel wide, or a little more when scaled up.
+            outline.push(d <= (1.0 / scale).max(1.0));
+        }
+    }
+    (body, outline)
+}
+
 /// Draw `icon` into the `size`x`size` square whose top-left corner is (x, y).
 pub fn draw(c: &mut Canvas, icon: Icon, level: f32, x: i32, y: i32, size: u32, color: u32) {
     let shapes = shapes(icon, level);

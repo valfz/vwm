@@ -351,6 +351,39 @@ fn spawn(cmd: Cmd) {
         .status();
 }
 
+/// Our own pointer: a black arrow with a white rim, drawn here so it looks the
+/// same whatever cursor themes are installed.
+fn arrow_cursor(conn: &RustConnection, root: Window, size: u16) -> Res<Cursor> {
+    let (body, outline) = crate::icons::pointer(size.into());
+    let mut bitmaps = [0u32; 2];
+    for (slot, bits) in bitmaps.iter_mut().zip([&body, &outline]) {
+        let pixmap = conn.generate_id()?;
+        conn.create_pixmap(1, pixmap, root, size, size)?;
+        let gc = conn.generate_id()?;
+        conn.create_gc(gc, pixmap, &CreateGCAux::new().foreground(0))?;
+        conn.poly_fill_rectangle(pixmap, gc, &[Rectangle { x: 0, y: 0, width: size, height: size }])?;
+        conn.change_gc(gc, &ChangeGCAux::new().foreground(1))?;
+        let set: Vec<Rectangle> = bits
+            .iter()
+            .enumerate()
+            .filter(|(_, on)| **on)
+            .map(|(i, _)| Rectangle { x: (i % size as usize) as i16, y: (i / size as usize) as i16, width: 1, height: 1 })
+            .collect();
+        for chunk in set.chunks(1024) {
+            conn.poly_fill_rectangle(pixmap, gc, chunk)?;
+        }
+        conn.free_gc(gc)?;
+        *slot = pixmap;
+    }
+    let cursor = conn.generate_id()?;
+    let hot = (size / 16).max(1);
+    // Black where the body bitmap is set, white elsewhere inside the outline.
+    conn.create_cursor(cursor, bitmaps[0], bitmaps[1], 0, 0, 0, 0xffff, 0xffff, 0xffff, hot, hot)?;
+    conn.free_pixmap(bitmaps[0])?;
+    conn.free_pixmap(bitmaps[1])?;
+    Ok(cursor)
+}
+
 fn create_panel(conn: &RustConnection, root: Window, r: Rect, background: u32) -> Res<Panel> {
     let win = conn.generate_id()?;
     let aux = CreateWindowAux::new()
@@ -459,13 +492,8 @@ impl Wm {
         let scale = config::SCALE.unwrap_or(dpi.unwrap_or(96.0) / 96.0).clamp(0.5, 4.0);
 
         // Without this the pointer over the root and the bars is the X server's bare cross.
-        let cursor = x11rb::cursor::Handle::new(&conn, screen_num, &db)?
-            .reply()
-            .ok()
-            .and_then(|h| h.load_cursor(&conn, "left_ptr").ok());
-        if let Some(cursor) = cursor {
-            conn.change_window_attributes(root, &ChangeWindowAttributesAux::new().cursor(cursor))?;
-        }
+        let cursor = arrow_cursor(&conn, root, (24.0 * scale).round() as u16)?;
+        conn.change_window_attributes(root, &ChangeWindowAttributesAux::new().cursor(cursor))?;
 
         let gc = conn.generate_id()?;
         conn.create_gc(gc, root, &CreateGCAux::new().graphics_exposures(0))?;

@@ -71,6 +71,11 @@ pub fn icon_size(scale: f32) -> u32 {
     (config::FONT_SIZE * 1.25 * scale).round() as u32
 }
 
+/// The key that goes to a tag: 1 to 9, then 0 for the tenth.
+fn tag_label(index: usize) -> String {
+    ((index + 1) % 10).to_string()
+}
+
 impl Ui<'_> {
     fn px(&self, v: f32) -> f32 {
         v * self.scale
@@ -171,12 +176,9 @@ impl Ui<'_> {
     // ---- top bar ----------------------------------------------------------
 
     fn tag_width(&mut self, tag: &TagCell) -> f32 {
-        let size = self.icon_size() as f32;
-        let content = match tag.glyphs.len() {
-            0 => self.fonts.width(&(tag.index + 1).to_string()).max(size),
-            n => n as f32 * size + (n - 1) as f32 * self.px(5.0),
-        };
-        content + 2.0 * self.px(self.style.pad)
+        // Its icons, then always its number, so you can tell which key goes there.
+        let icons = tag.glyphs.len() as f32 * (self.icon_size() as f32 + self.px(5.0));
+        icons + self.fonts.width(&tag_label(tag.index)) + 2.0 * self.px(self.style.pad)
     }
 
     fn tag(&mut self, c: &mut Canvas, band: Band, x: f32, tag: &TagCell) -> f32 {
@@ -200,11 +202,6 @@ impl Ui<'_> {
         }
         let size = self.icon_size();
         let mut cx = x + self.px(st.pad);
-        if tag.glyphs.is_empty() {
-            let label = (tag.index + 1).to_string();
-            let tw = self.fonts.width(&label);
-            self.fonts.draw(c, x + (w - tw) / 2.0, band.cy, &label, fg);
-        }
         for glyph in &tag.glyphs {
             match glyph {
                 Glyph::Icon(icon) => self.icon(c, *icon, 1.0, cx, band.cy, size, fg),
@@ -212,6 +209,7 @@ impl Ui<'_> {
             }
             cx += size as f32 + self.px(5.0);
         }
+        self.fonts.draw(c, cx, band.cy, &tag_label(tag.index), fg);
         w
     }
 

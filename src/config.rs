@@ -22,10 +22,10 @@ pub const FONT: &str = "monospace";
 
 // Sizes are pixels at 96 dpi and grow with Xft.dpi on HiDPI screens.
 pub const FONT_SIZE: f32 = 13.0;
-pub const BAR_HEIGHT: u32 = 30;
+pub const BAR_HEIGHT: u32 = 21;
 /// Space between windows and around the screen edge. Use an even number.
 pub const GAP: u32 = 6;
-pub const BORDER: u32 = 2;
+pub const BORDER: u32 = 1;
 
 /// Force a UI scale (1.0, 1.5, 2.0, ...) instead of deriving it from Xft.dpi.
 pub const SCALE: Option<f32> = None;
@@ -35,7 +35,7 @@ pub const SCALE: Option<f32> = None;
 pub const PAINT_ROOT: bool = true;
 
 /// Show only pinned tags, tags that hold windows, and the current one.
-pub const HIDE_EMPTY_TAGS: bool = true;
+pub const HIDE_EMPTY_TAGS: bool = false;
 
 /// The hint line at the bottom of the screen.
 pub const BOTTOM_BAR: bool = true;
@@ -50,7 +50,8 @@ pub const MOD_TEXT: &str = "[M]";
 
 // ---- Behaviour --------------------------------------------------------------
 
-pub const NTAGS: usize = 9;
+/// Tags 1 to 9, then 0: the keys of the number row, left to right.
+pub const NTAGS: usize = 10;
 
 /// The window under the pointer gets focus.
 pub const FOCUS_FOLLOWS_MOUSE: bool = true;
@@ -375,8 +376,9 @@ pub fn keys() -> Vec<Key> {
             k.push(key(MOD | CTRL, Sym(sym.0), Resize(dir)));
         }
     }
-    for tag in 0..NTAGS.min(9) {
-        let digit = char::from(b'1' + tag as u8);
+    for tag in 0..NTAGS.min(10) {
+        // The tenth tag is on the 0 key.
+        let digit = char::from(b'0' + ((tag + 1) % 10) as u8);
         k.push(key(MOD, digit, View(tag)));
         k.push(key(MOD | SHIFT, digit, SendTo(tag)));
     }
@@ -406,7 +408,7 @@ pub const HINTS: &[Hint] = &[
     hint("mod+arrows", "focus"),
     hint("mod+Shift+arrows", "move"),
     hint("mod+Shift+E/O", "split right/below"),
-    hint("mod+1-9", "tag"),
+    hint("mod+1-0", "tag"),
     hint("mod+Ctrl+arrows", "resize"),
     hint("mod+P", "run"),
 ];
@@ -447,8 +449,8 @@ pub const CHEATSHEET: &[(&str, &[Hint])] = &[
     (
         "Tags",
         &[
-            hint("mod+1-9", "go to tag"),
-            hint("mod+Shift+1-9", "send window to tag"),
+            hint("mod+1-0", "go to tag"),
+            hint("mod+Shift+1-0", "send window to tag"),
             hint("mod+Shift+T", "new tag with a terminal"),
             hint("mod+,/.", "previous / next tag"),
         ],
