@@ -85,7 +85,7 @@ pub const DATE_FORMAT: &str = "%a %d %b";
 /// The filesystem whose usage is shown.
 pub const DISK_PATH: &str = "/";
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item {
     Keyboard,
     Volume,

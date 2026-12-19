@@ -40,6 +40,7 @@ pub struct Top<'a> {
 pub enum Hit {
     Tag(usize),
     Layout,
+    Status(Item),
 }
 
 pub struct Ui<'a> {
@@ -315,6 +316,7 @@ impl Ui<'_> {
                 break;
             }
             self.cell(c, band, right - w, &cell);
+            hits.push(((right - w) as i32, right as i32, Hit::Status(*item)));
             right -= w + gap;
         }
 
@@ -382,6 +384,21 @@ impl Ui<'_> {
             self.hint(c, band, x, h);
             x += w + gap;
         }
+    }
+
+    /// A small framed box of text lines, shown while hovering a status item.
+    pub fn tooltip(&mut self, lines: &[String]) -> Canvas {
+        let t = self.theme;
+        let (pad, row) = (self.px(8.0), (config::FONT_SIZE * 1.6 * self.scale).round());
+        let width = lines.iter().map(|l| self.fonts.width(l)).fold(0.0, f32::max);
+        let frame = self.px(1.0).round().max(1.0) as i32;
+        let mut c = Canvas::new((width + 2.0 * pad).ceil() as u32, (lines.len() as f32 * row + pad).ceil() as u32, t.accent);
+        c.fill_rect(frame, frame, c.w as i32 - 2 * frame, c.h as i32 - 2 * frame, t.surface);
+        for (i, line) in lines.iter().enumerate() {
+            let color = if i == 0 { t.fg } else { t.dim };
+            self.fonts.draw(&mut c, pad, pad / 2.0 + (i as f32 + 0.5) * row, line, color);
+        }
+        c
     }
 
     // ---- cheat sheet ------------------------------------------------------

@@ -135,6 +135,18 @@ pub fn parse_volume(out: &str) -> Option<Volume> {
     Some(Volume { percent: percent.min(255) as u8, muted })
 }
 
+/// "10.2 GB": a size written out, with its unit.
+pub fn human(bytes: u64) -> String {
+    let mut v = bytes as f64;
+    for unit in ["B", "KB", "MB", "GB"] {
+        if v < 1024.0 {
+            return format!("{v:.1} {unit}");
+        }
+        v /= 1024.0;
+    }
+    format!("{v:.1} TB")
+}
+
 /// "3.1/16G": used/total in the unit that suits the total.
 pub fn pair(used: u64, total: u64) -> String {
     const G: f64 = (1u64 << 30) as f64;

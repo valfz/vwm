@@ -389,7 +389,7 @@ fn create_panel(conn: &RustConnection, root: Window, r: Rect, background: u32) -
     let aux = CreateWindowAux::new()
         .override_redirect(1)
         .background_pixel(background)
-        .event_mask(EventMask::EXPOSURE | EventMask::BUTTON_PRESS);
+        .event_mask(EventMask::EXPOSURE | EventMask::BUTTON_PRESS | EventMask::POINTER_MOTION | EventMask::LEAVE_WINDOW);
     conn.create_window(
         COPY_DEPTH_FROM_PARENT,
         win,
@@ -444,6 +444,8 @@ pub struct Wm {
     top: Panel,
     bottom: Panel,
     help: Option<Panel>,
+    /// The pop-up for the status item under the pointer.
+    tip: Option<(Panel, config::Item)>,
     hits: Vec<(i32, i32, Hit)>,
     /// Stacking order as last applied, bottom to top.
     stacking: Vec<Window>,
@@ -539,6 +541,7 @@ impl Wm {
             top,
             bottom,
             help: None,
+            tip: None,
             hits: Vec::new(),
             stacking: Vec::new(),
             dirty: true,
@@ -633,12 +636,14 @@ impl Wm {
             Event::KeyPress(e) => self.key_press(e)?,
             Event::ButtonPress(e) => self.button_press(e)?,
             Event::ButtonRelease(e) => self.button_release(e)?,
+            Event::MotionNotify(e) if e.event == self.top.win => self.hover(e.event_x.into())?,
             Event::MotionNotify(e) => self.motion(e)?,
+            Event::LeaveNotify(e) if e.event == self.top.win => self.close_tip()?,
             Event::MappingNotify(_) => self.grab_keys()?,
             Event::PropertyNotify(e) => self.property(e)?,
             Event::ClientMessage(e) => self.client_message(e)?,
             Event::Expose(e) if e.count == 0 => {
-                let panels = [Some(&self.top), Some(&self.bottom), self.help.as_ref()];
+                let panels = [Some(&self.top), Some(&self.bottom), self.help.as_ref(), self.tip.as_ref().map(|t| &t.0)];
                 if let Some(p) = panels.into_iter().flatten().find(|p| p.win == e.window) {
                     blit(&self.conn, self.fmt.depth, self.gc, p)?;
                 }
@@ -1659,6 +1664,76 @@ impl Wm {
         self.conn.map_window(panel.win)?;
         self.help = Some(panel);
         self.restack()
+    }
+
+    /// What a status item means, written out in full.
+    fn tip_lines(&self, item: config::Item) -> Vec<String> {
+        use config::Item;
+        let s = &self.shown_status;
+        let usage = |name: &str, pair: Option<(u64, u64)>| match pair {
+            Some((used, total)) => vec![
+                format!("{name}: {} used of {}", status::human(used), status::human(total)),
+                format!("{}% used, {} free", used * 100 / total.max(1), status::human(total.saturating_sub(used))),
+            ],
+            None => vec![format!("{name}: unknown")],
+        };
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+        match item {
+            Item::Keyboard => {
+                let current = self.kbd_layouts.get(self.kbd_group).or(self.kbd_layouts.first()).cloned().unwrap_or_default();
+                vec![format!("Keyboard layout: {current}"), format!("Available: {}", self.kbd_layouts.join(", "))]
+            }
+            Item::Volume => match s.volume {
+                Some(v) if v.muted => vec![format!("Volume: muted (set to {}%)", v.percent)],
+                Some(v) => vec![format!("Volume: {}%", v.percent)],
+                None => vec!["Volume: unknown".to_owned()],
+            },
+            Item::Cpu => vec![format!("Processor: {}% busy", s.cpu.unwrap_or(0))],
+            Item::Memory => usage("Memory", s.mem),
+            Item::Disk => usage(&format!("Disk {}", config::DISK_PATH), s.disk),
+            Item::Network => vec![match s.net {
+                status::Net::Wifi(q) => format!("Wi-Fi: connected, signal {}%", (q * 100.0).round()),
+                status::Net::Wired => "Wired network: connected".to_owned(),
+                status::Net::Offline => "Network: not connected".to_owned(),
+            }],
+            Item::Battery => match s.battery {
+                Some(b) => vec![format!("Battery: {}%", b.percent), if b.plugged { "On mains power" } else { "Running on battery" }.to_owned()],
+                None => vec!["No battery".to_owned()],
+            },
+            Item::Date | Item::Clock => vec![status::strftime("%A, %d %B %Y", now), status::strftime("%H:%M:%S %Z", now)],
+        }
+    }
+
+    /// The pointer moved over the top bar: show the pop-up of the status item under it.
+    fn hover(&mut self, x: i32) -> Res<()> {
+        let item = self.hits.iter().find(|(from, to, _)| (*from..*to).contains(&x)).and_then(|h| match h.2 {
+            Hit::Status(item) => Some((item, (h.0 + h.1) / 2)),
+            _ => None,
+        });
+        let Some((item, centre)) = item else { return self.close_tip() };
+        if self.tip.as_ref().is_some_and(|t| t.1 == item) {
+            return Ok(());
+        }
+        self.close_tip()?;
+        let lines = self.tip_lines(item);
+        let mut ui = Ui { fonts: &mut self.fonts, theme: config::THEME, style: config::STYLE, scale: self.scale };
+        let canvas = ui.tooltip(&lines);
+        let (w, h) = (canvas.w as u32, canvas.h as u32);
+        let x = (centre - w as i32 / 2).clamp(0, (self.screen.w as i32 - w as i32).max(0));
+        let at = Rect::new(x, self.bar_height() as i32 + self.px(4) as i32, w, h);
+        let mut panel = create_panel(&self.conn, self.root, at, self.fmt.pack(config::THEME.surface))?;
+        (panel.image, panel.stride) = self.fmt.encode(&canvas);
+        self.conn.configure_window(panel.win, &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE))?;
+        self.conn.map_window(panel.win)?;
+        self.tip = Some((panel, item));
+        Ok(())
+    }
+
+    fn close_tip(&mut self) -> Res<()> {
+        if let Some((panel, _)) = self.tip.take() {
+            self.conn.destroy_window(panel.win)?;
+        }
+        Ok(())
     }
 
     fn close_help(&mut self) -> Res<()> {
