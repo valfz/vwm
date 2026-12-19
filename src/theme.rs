@@ -135,9 +135,9 @@ pub const SELECTED: Theme = NORD;
 #[cfg(not(any(feature = "gruvbox", feature = "catppuccin", feature = "nord")))]
 pub const SELECTED: Theme = TOKYO_NIGHT;
 
-#[cfg(feature = "flat")]
-pub const SELECTED_STYLE: Style = FLAT;
+#[cfg(feature = "pills")]
+pub const SELECTED_STYLE: Style = PILLS;
 #[cfg(feature = "minimal")]
 pub const SELECTED_STYLE: Style = MINIMAL;
-#[cfg(not(any(feature = "flat", feature = "minimal")))]
-pub const SELECTED_STYLE: Style = PILLS;
+#[cfg(not(any(feature = "pills", feature = "minimal")))]
+pub const SELECTED_STYLE: Style = FLAT;

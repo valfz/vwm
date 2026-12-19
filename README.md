@@ -82,10 +82,10 @@ show), run `make install`, then press `[M]+Shift+R`.
 
 Themes and bar styles are chosen when building:
 
-    make install THEME=nord STYLE=flat
+    make install THEME=nord STYLE=pills
 
 `THEME` is `tokyo-night` (default), `gruvbox`, `catppuccin` or `nord`.
-`STYLE` is `pills` (default), `flat` or `minimal`.
+`STYLE` is `flat` (default), `pills` or `minimal`.
 
 ## License
 

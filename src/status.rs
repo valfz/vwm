@@ -51,16 +51,19 @@ pub struct Volume {
 
 /// `/proc` and `/sys` paths, optionally under `$VWM_SYSROOT` so the readers can
 /// be pointed at a fake tree when testing.
+#[cfg_attr(target_os = "freebsd", allow(dead_code))]
 fn sys(path: &str) -> PathBuf {
     PathBuf::from(format!("{}{path}", std::env::var("VWM_SYSROOT").unwrap_or_default()))
 }
 
+#[cfg_attr(target_os = "freebsd", allow(dead_code))]
 fn read(path: PathBuf) -> Option<String> {
     std::fs::read_to_string(path).ok()
 }
 
 /// (used, total) bytes from /proc/meminfo. "Used" is what `free` calls used
 /// plus buffers that cannot be reclaimed: total minus available.
+#[cfg_attr(target_os = "freebsd", allow(dead_code))]
 pub fn parse_meminfo(s: &str) -> Option<(u64, u64)> {
     let kb = |name: &str| -> Option<u64> {
         s.lines().find_map(|l| l.strip_prefix(name))?.split_whitespace().next()?.parse().ok()
@@ -70,6 +73,7 @@ pub fn parse_meminfo(s: &str) -> Option<(u64, u64)> {
 }
 
 /// (busy, total) jiffies from the aggregate line of /proc/stat.
+#[cfg_attr(target_os = "freebsd", allow(dead_code))]
 pub fn parse_cpu(s: &str) -> Option<(u64, u64)> {
     let fields: Vec<u64> = s
         .lines()
@@ -88,6 +92,7 @@ pub fn parse_cpu(s: &str) -> Option<(u64, u64)> {
 }
 
 /// Signal quality 0..=1 of `iface` from /proc/net/wireless.
+#[cfg_attr(target_os = "freebsd", allow(dead_code))]
 pub fn parse_wireless(s: &str, iface: &str) -> Option<f32> {
     let line = s.lines().find_map(|l| l.trim_start().strip_prefix(iface)?.strip_prefix(':'))?;
     let mut fields = line.split_whitespace().skip(1).map(|f| f.trim_end_matches('.').parse::<f32>());
@@ -104,7 +109,16 @@ pub fn parse_wireless(s: &str, iface: &str) -> Option<f32> {
 /// Volume from the output of `wpctl get-volume`, `pactl get-sink-volume` +
 /// `get-sink-mute`, or `amixer get Master`.
 pub fn parse_volume(out: &str) -> Option<Volume> {
-    let muted = out.contains("[MUTED]") || out.contains("Mute: yes") || out.contains("[off]");
+    let muted = ["[MUTED]", "Mute: yes", "[off]", "vol.mute=on", "vol.mute=1"].iter().any(|m| out.contains(m));
+    // FreeBSD mixer: "vol.volume=0.45:0.45", or the older "... set to 45:45".
+    if let Some(rest) = out.split("vol.volume=").nth(1) {
+        let v: f32 = rest.split(|c: char| c == ':' || c.is_whitespace()).next()?.parse().ok()?;
+        return Some(Volume { percent: (v * 100.0).round().clamp(0.0, 255.0) as u8, muted });
+    }
+    if let Some(rest) = out.split("set to ").nth(1) {
+        let digits: String = rest.trim_start().chars().take_while(char::is_ascii_digit).collect();
+        return Some(Volume { percent: digits.parse::<u32>().ok()?.min(255) as u8, muted });
+    }
     // wpctl: "Volume: 0.45 [MUTED]"
     let wpctl = out
         .trim()
@@ -140,6 +154,110 @@ pub fn pair(used: u64, total: u64) -> String {
     format!("{}/{}{unit}", num(used), num(total))
 }
 
+#[cfg(not(target_os = "freebsd"))]
+fn mem() -> Option<(u64, u64)> {
+    read(sys("/proc/meminfo")).and_then(|s| parse_meminfo(&s))
+}
+
+#[cfg(not(target_os = "freebsd"))]
+fn cpu_sample() -> Option<(u64, u64)> {
+    read(sys("/proc/stat")).and_then(|s| parse_cpu(&s))
+}
+
+/// FreeBSD keeps these figures in sysctl instead of /proc and /sys.
+#[cfg(target_os = "freebsd")]
+mod bsd {
+    use std::ffi::CString;
+
+    /// Read a fixed-size sysctl value. None if it is missing or of another size.
+    pub fn sysctl<T: Copy>(name: &str) -> Option<T> {
+        let name = CString::new(name).ok()?;
+        let mut value = std::mem::MaybeUninit::<T>::zeroed();
+        let mut len = std::mem::size_of::<T>();
+        // SAFETY: `value` is a writable buffer of `len` bytes; the kernel writes at
+        // most `len` bytes and reports how many. It is only read when filled entirely.
+        unsafe {
+            let rc = libc::sysctlbyname(name.as_ptr(), value.as_mut_ptr().cast(), &mut len, std::ptr::null(), 0);
+            (rc == 0 && len == std::mem::size_of::<T>()).then(|| value.assume_init())
+        }
+    }
+}
+
+#[cfg(target_os = "freebsd")]
+fn mem() -> Option<(u64, u64)> {
+    let total = bsd::sysctl::<libc::c_ulong>("hw.physmem")? as u64;
+    let page = bsd::sysctl::<libc::c_int>("hw.pagesize")? as u64;
+    let pages = |name: &str| bsd::sysctl::<libc::c_uint>(name).unwrap_or(0) as u64;
+    // Free, inactive and cached pages can all be handed out again.
+    let available = (pages("vm.stats.vm.v_free_count")
+        + pages("vm.stats.vm.v_inactive_count")
+        + pages("vm.stats.vm.v_cache_count"))
+        * page;
+    Some((total.saturating_sub(available), total))
+}
+
+#[cfg(target_os = "freebsd")]
+fn cpu_sample() -> Option<(u64, u64)> {
+    // user, nice, system, interrupt, idle
+    let t = bsd::sysctl::<[libc::c_long; 5]>("kern.cp_time")?;
+    let total: u64 = t.iter().map(|v| *v as u64).sum();
+    Some((total - t[4] as u64, total))
+}
+
+#[cfg(target_os = "freebsd")]
+fn battery() -> Option<Battery> {
+    let life = bsd::sysctl::<libc::c_int>("hw.acpi.battery.life")?;
+    // -1 means there is no battery.
+    (0..=100).contains(&life).then(|| Battery {
+        percent: life as u8,
+        plugged: bsd::sysctl::<libc::c_int>("hw.acpi.acline") == Some(1),
+    })
+}
+
+/// From `ifconfig` output: the associated Wi-Fi interface, if any, and whether
+/// a wired interface has a link.
+#[cfg_attr(not(target_os = "freebsd"), allow(dead_code))]
+pub fn parse_ifconfig(out: &str) -> (Option<String>, bool) {
+    let (mut wifi, mut wired) = (None, false);
+    let mut name = "";
+    for line in out.lines() {
+        if !line.starts_with(char::is_whitespace) {
+            name = line.split(':').next().unwrap_or_default();
+            continue;
+        }
+        match line.trim() {
+            "status: associated" => wifi = Some(name.to_owned()),
+            "status: active" if !name.starts_with("lo") && !name.starts_with("wlan") => wired = true,
+            _ => {}
+        }
+    }
+    (wifi, wired)
+}
+
+/// Signal quality 0..=1 from `ifconfig wlanN list sta`: the RSSI column is dB
+/// above the noise floor, and 40 dB is as good as it gets.
+#[cfg_attr(not(target_os = "freebsd"), allow(dead_code))]
+pub fn parse_sta_rssi(out: &str) -> Option<f32> {
+    let mut lines = out.lines();
+    let column = lines.next()?.split_whitespace().position(|h| h == "RSSI")?;
+    let rssi: f32 = lines.next()?.split_whitespace().nth(column)?.parse().ok()?;
+    Some((rssi / 40.0).clamp(0.0, 1.0))
+}
+
+#[cfg(target_os = "freebsd")]
+fn net() -> Net {
+    let run = |args: &[&str]| {
+        let out = Command::new("ifconfig").args(args).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+        Some(String::from_utf8_lossy(&out.stdout).into_owned())
+    };
+    match run(&[]).map(|out| parse_ifconfig(&out)) {
+        Some((Some(wlan), _)) => Net::Wifi(run(&[&wlan, "list", "sta"]).and_then(|o| parse_sta_rssi(&o)).unwrap_or(1.0)),
+        Some((None, true)) => Net::Wired,
+        _ => Net::Offline,
+    }
+}
+
+#[cfg(not(target_os = "freebsd"))]
 fn battery() -> Option<Battery> {
     let (mut weighted, mut weight, mut plugged) = (0.0f64, 0.0f64, false);
     for entry in std::fs::read_dir(sys("/sys/class/power_supply")).ok()?.flatten() {
@@ -167,6 +285,7 @@ fn battery() -> Option<Battery> {
     (weight > 0.0).then(|| Battery { percent: (weighted / weight).round().clamp(0.0, 100.0) as u8, plugged })
 }
 
+#[cfg(not(target_os = "freebsd"))]
 fn net() -> Net {
     let Ok(entries) = std::fs::read_dir(sys("/sys/class/net")) else { return Net::Offline };
     let (mut wifi, mut wired) = (None, false);
@@ -226,10 +345,11 @@ pub fn strftime(format: &str, unix_secs: i64) -> String {
     String::from_utf8_lossy(&buf[..len]).into_owned()
 }
 
-const VOLUME_PROBES: [&str; 3] = [
+const VOLUME_PROBES: [&str; 4] = [
     "wpctl get-volume @DEFAULT_AUDIO_SINK@",
     "pactl get-sink-volume @DEFAULT_SINK@ && pactl get-sink-mute @DEFAULT_SINK@",
     "amixer get Master",
+    "mixer vol",
 ];
 
 fn probe_volume(probe: &str) -> Option<Volume> {
@@ -253,11 +373,11 @@ pub fn run(shared: Arc<Mutex<Status>>, refresh: Receiver<()>, wake: impl Fn()) {
         let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
         status.time = strftime(config::CLOCK_FORMAT, now);
         status.date = strftime(config::DATE_FORMAT, now);
-        status.mem = read(sys("/proc/meminfo")).and_then(|s| parse_meminfo(&s));
+        status.mem = mem();
 
         // Sample CPU over at least most of a second, or the figure is noise.
         if cpu_last.map_or(true, |(at, _)| at.elapsed() >= Duration::from_millis(900)) {
-            if let Some(sample) = read(sys("/proc/stat")).and_then(|s| parse_cpu(&s)) {
+            if let Some(sample) = cpu_sample() {
                 if let Some((_, prev)) = cpu_last {
                     let total = sample.1.saturating_sub(prev.1);
                     if total > 0 {

@@ -3,31 +3,32 @@
 #   make                build
 #   make install        build, install to ~/.local/bin and start vwm from ~/.xinitrc
 #   make uninstall      undo the install
-#   make test           run the unit tests
 #
 # Pick a look at build time:
-#   make install THEME=nord STYLE=flat
+#   make install THEME=nord STYLE=pills
 # or change the two defaults below.
+#
+# Works with both GNU make and BSD make.
 
 # tokyo-night | gruvbox | catppuccin | nord
 THEME ?= tokyo-night
-# pills | flat | minimal
-STYLE ?= pills
+# flat | pills | minimal
+STYLE ?= flat
 # The binary goes to $(PREFIX)/bin. For /usr/local, sudo is used for the copy only.
 PREFIX ?= $(HOME)/.local
 
-export THEME STYLE PREFIX
+RUN = THEME="$(THEME)" STYLE="$(STYLE)" PREFIX="$(PREFIX)" ./install.sh
 
 all: build
 
 build:
-	./install.sh --build
+	$(RUN) --build
 
 install:
-	./install.sh
+	$(RUN)
 
 uninstall:
-	./install.sh --uninstall
+	$(RUN) --uninstall
 
 test:
 	cargo test

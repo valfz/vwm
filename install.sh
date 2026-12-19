@@ -7,14 +7,14 @@
 #
 # Settings, as environment variables (`make install THEME=nord` passes them on):
 #   THEME    tokyo-night (default) | gruvbox | catppuccin | nord
-#   STYLE    pills (default) | flat | minimal
+#   STYLE    flat (default) | pills | minimal
 #   PREFIX   where to install; default ~/.local (the binary goes to $PREFIX/bin)
 #   XINITRC  set to 0 to leave ~/.xinitrc alone
 
 set -eu
 
 THEME=${THEME:-tokyo-night}
-STYLE=${STYLE:-pills}
+STYLE=${STYLE:-flat}
 PREFIX=${PREFIX:-$HOME/.local}
 XINITRC=${XINITRC:-1}
 
@@ -155,8 +155,8 @@ check_tools() {
     need 'browser' firefox firefox-esr librewolf chromium chromium-browser brave brave-browser google-chrome-stable
     need 'launcher' rofi dmenu_run
     need 'fonts' fc-match
-    need 'volume keys' wpctl pactl amixer
-    need 'brightness keys' brightnessctl light xbacklight
+    need 'volume keys' wpctl pactl amixer mixer
+    need 'brightness keys' brightnessctl light xbacklight backlight
     need 'screenshots' maim scrot
     need 'screen lock' slock i3lock xsecurelock
     if [ -n "$missing" ]; then

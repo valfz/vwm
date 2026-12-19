@@ -12,7 +12,7 @@ use crate::wm::Action::{self, *};
 /// theme::TOKYO_NIGHT, theme::GRUVBOX, theme::CATPPUCCIN, theme::NORD.
 pub const THEME: Theme = theme::SELECTED;
 
-/// Selected by a Cargo feature (`make install STYLE=flat`), or name one here:
+/// Selected by a Cargo feature (`make install STYLE=pills`), or name one here:
 /// theme::PILLS, theme::FLAT, theme::MINIMAL.
 pub const STYLE: Style = theme::SELECTED_STYLE;
 
@@ -154,24 +154,27 @@ pub const VOLUME_UP: Cmd = &[
     "wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+",
     "pactl set-sink-volume @DEFAULT_SINK@ +5%",
     "amixer -q set Master 5%+",
+    "mixer vol=+5%",
 ];
 pub const VOLUME_DOWN: Cmd = &[
     "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-",
     "pactl set-sink-volume @DEFAULT_SINK@ -5%",
     "amixer -q set Master 5%-",
+    "mixer vol=-5%",
 ];
 pub const VOLUME_MUTE: Cmd = &[
     "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
     "pactl set-sink-mute @DEFAULT_SINK@ toggle",
     "amixer -q set Master toggle",
+    "mixer vol.mute=toggle",
 ];
 pub const MIC_MUTE: Cmd = &[
     "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle",
     "pactl set-source-mute @DEFAULT_SOURCE@ toggle",
     "amixer -q set Capture toggle",
 ];
-pub const BRIGHTNESS_UP: Cmd = &["brightnessctl -q set 5%+", "light -A 5", "xbacklight -inc 5"];
-pub const BRIGHTNESS_DOWN: Cmd = &["brightnessctl -q set 5%-", "light -U 5", "xbacklight -dec 5"];
+pub const BRIGHTNESS_UP: Cmd = &["brightnessctl -q set 5%+", "light -A 5", "xbacklight -inc 5", "backlight incr 5"];
+pub const BRIGHTNESS_DOWN: Cmd = &["brightnessctl -q set 5%-", "light -U 5", "xbacklight -dec 5", "backlight decr 5"];
 
 // ---- Applications and tags --------------------------------------------------
 

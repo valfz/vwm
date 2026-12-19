@@ -13,15 +13,15 @@ ab_glyph = "0.2"
 libc = "0.2"
 
 # Pick a look at compile time:
-#   make install THEME=nord STYLE=flat
-#   cargo install --path . --features "nord flat"
+#   make install THEME=nord STYLE=pills
+#   cargo install --path . --features "nord pills"
 [features]
 # Colour theme: enable at most one. None enabled = Tokyo Night.
 tokyo-night = []
 gruvbox = []
 catppuccin = []
 nord = []
-# Bar style: enable at most one. None enabled = pills.
+# Bar style: enable at most one. None enabled = flat.
 pills = []
 flat = []
 minimal = []
